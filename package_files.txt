@@ -1,0 +1,5 @@
+mpy files/ziputils.py ziputils.mpy
+file ziputils.mpy /lib/ziputils.mpy
+file zip.py /bin/zip.py
+file zip.lja /bin/zip.lja
+file zip.txt /usr/share/help/zip.txt

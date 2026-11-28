@@ -1,0 +1,16 @@
+{
+    "JPKG_minimum_version": 2,
+    "package_name": "ziputils",
+    "version": [
+        1,
+        1,
+        0
+    ],
+    "dependencies": [],
+    "conflicts": [],
+    "install": "installer.py",
+    "remove": "uninstaller.py",
+    "update": "installer.py",
+    "strap": "strap.py",
+    "restart_required": false
+}

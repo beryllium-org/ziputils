@@ -1,0 +1,17 @@
+Usage: zip [ FLAG ] [ ARCHIVE ] [ FILES.. ]
+Streaming zip tool, low-ram: entries are never fully buffered.
+
+    -l [ ARCHIVE ]           | List entries (name, uncompressed size)
+    -t [ ARCHIVE ]           | Test every entry (CRC check)
+    -x [ ARCHIVE ] [ ENTRY ] [ DEST ] | Extract ENTRY to DEST (default: entry name)
+    -c [ ARCHIVE ] [ FILES.. ] [ -s ] | Create ARCHIVE from FILES
+    -s                       | Store instead of deflate (create)
+    -h                       | Show this help
+
+Reading and extraction stream in 512 byte chunks, so any size archive or
+entry can be read on the smallest board without memory errors. Archives
+on mounted volumes (e.g. /sd/..) use their absolute path directly.
+Creating archives requires the deflate module for compression, and falls
+back to plain storage otherwise. ZIP64 and encrypted archives are not
+supported. The library import ziputils exposes ZipReader / ZipWriter for
+scripts, e.g. `from ziputils import ZipReader`.
