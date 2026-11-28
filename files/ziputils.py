@@ -253,32 +253,14 @@ class ZipReader:
         self._f.close()
 
 
-class _Counter:
-    # Python-object stream for DeflateIO; counts compressed bytes because
-    # write-mode tell() is unreliable on CircuitPython VFS
-    def __init__(self, f, writer):
-        self._f = f
-        self._writer = writer
-        self.n = 0
-
-    def write(self, data):
-        self._f.write(data)
-        self._writer._off += len(data)
-        self.n += len(data)
-
-    def flush(self):
-        self._f.flush()
-
-
 class ZipWriter:
     # Streaming zip writer: local headers with data descriptors, so files
-    # are never buffered whole. deflate when available, store otherwise.
-    # All offsets are counted, never told.
-    def __init__(self, fileobj, use_deflate=None):
+    # are never buffered whole. Entries are STORED (deflate reads stay
+    # streaming; writes would need a counting stream, which DeflateIO
+    # cannot wrap). All offsets are counted, never told.
+    def __init__(self, fileobj):
         self._f = fileobj
         self._index = []
-        # use_deflate=False forces store mode regardless of module presence
-        self._deflate = _streaming if use_deflate is None else use_deflate
         self._off = 0
 
     def _w(self, data):
@@ -300,7 +282,7 @@ class ZipWriter:
         if any(b > 127 for b in raw):
             flags |= 0x800
         offset = self._off
-        method = 8 if self._deflate else 0
+        method = 0
         self._w(_SIG_LOCAL)
         self._w(
             b"\x14\x00"
@@ -313,29 +295,14 @@ class ZipWriter:
         self._w(raw)
         crc = 0
         usize = 0
-        if method == 8:
-            cnt = _Counter(self._f, self)
-            decomp = deflate.DeflateIO(cnt, deflate.RAW, 15)
-            while True:
-                data = f.read(_CHUNK)
-                if not data:
-                    break
-                decomp.write(data)
-                crc = crc32(data, crc)
-                usize += len(data)
-            decomp.close()
-            self._f.flush()
-            csize = cnt.n
-            del cnt, decomp
-        else:
-            while True:
-                data = f.read(_CHUNK)
-                if not data:
-                    break
-                self._w(data)
-                crc = crc32(data, crc)
-                usize += len(data)
-            csize = usize
+        while True:
+            data = f.read(_CHUNK)
+            if not data:
+                break
+            self._w(data)
+            crc = crc32(data, crc)
+            usize += len(data)
+        csize = usize
         self._w(_SIG_DESC)
         self._w(
             crc.to_bytes(4, "little")

@@ -43,45 +43,39 @@ elif vr("do_create"):
         # kernel API first: relative paths always go through the fs wrapper
         # (a raw relative open would hit the real FS root); an absolute raw
         # open only succeeds on foreign mounts, the root fs is read-only
-        vr("zf", None)
-        vr("zw", None)
+        vr("fh", None)
         vr("sync", False)
         if vr("arch").startswith("/"):
             try:
-                vr("zf", open(vr("arch"), "wb"))
+                vr("fh", open(vr("arch"), "wb"))
             except OSError:
                 pass
-            if vr("zf") is not None:
-                vr(
-                    "zw",
-                    ziputils.ZipWriter(vr("zf"), use_deflate=not ("s" in vr("o"))),
-                )
-                vr("sync", True)
-        if vr("zw") is None:
-            vr("fh", be.api.fs.open(vr("arch"), "wb"))
             if vr("fh") is not None:
-                with vr("fh") as f:
-                    if f is not None:
-                        vr(
-                            "zw",
-                            ziputils.ZipWriter(f, use_deflate=not ("s" in vr("o"))),
-                        )
-        if vr("zw") is None:
+                vr("sync", True)
+        if vr("fh") is None:
+            vr("fh", be.api.fs.open(vr("arch"), "wb"))
+        if vr("fh") is None:
             term.write("Could not open " + vr("arch") + " for writing")
         else:
-            for word in vr("w"):
-                try:
-                    vr("zw").add(word, resolver=be.api.fs.resolve)
-                except OSError:
-                    term.write("Could not read " + word)
-                    be.api.setvar("return", "1")
-            vr("zw").close()
-            if vr("sync"):
-                vr("zf").close()
-                import os
+            with vr("fh") as f:
+                if f is None:
+                    term.write("Could not open " + vr("arch") + " for writing")
+                else:
+                    vr("zw", ziputils.ZipWriter(f))
+                    for word in vr("w"):
+                        try:
+                            vr("zw").add(word, resolver=be.api.fs.resolve)
+                        except OSError as err:
+                            term.write("Could not read " + word + ": " + str(err))
+                            err = None
+                            be.api.setvar("return", "1")
+                    vr("zw").close()
+            if f is not None:
+                if vr("sync"):
+                    import os
 
-                os.sync()
-            be.api.setvar("return", "0")
+                    os.sync()
+                be.api.setvar("return", "0")
 elif vr("do_extract"):
     import ziputils
 
@@ -95,22 +89,21 @@ elif vr("do_extract"):
         vr("segs", vr("dest").rstrip("/").split("/")[:-1])
         if len(vr("segs")):
             vr("mkp", "/".join(vr("segs")))
-            vr("have", False)
-            if vr("dest").startswith("/"):
+            # kernel API first: raw os.stat only sees the real FS root, so an
+            # existing absolute OS path looks missing and triggers a bogus mkdir
+            vr("have", be.api.fs.isdir(vr("mkp")) != 2)
+            if not vr("have") and vr("dest").startswith("/"):
                 import os as _os
 
                 try:
                     _os.stat(vr("mkp"))
                     vr("have", True)
                 except OSError:
-                    pass
-                if not vr("have"):
                     try:
                         _os.mkdir(vr("mkp"))
+                        vr("have", True)
                     except OSError:
                         pass
-            elif be.api.fs.isdir(vr("mkp")) != 2:
-                vr("have", True)
             if not vr("have"):
                 be.api.setvar("argj", "mkdir " + vr("mkp"))
                 be.api.subscript("/bin/mkdir.py")
@@ -131,9 +124,6 @@ elif vr("do_extract"):
                     for chunk in vr("zr").stream(vr("raw")):
                         f.write(chunk)
                     f.flush()
-                import os
-
-                os.sync()
                 vr("ok", True)
             else:
                 vr("fh", be.api.fs.open(vr("dest"), "wb"))
@@ -144,12 +134,19 @@ elif vr("do_extract"):
                         else:
                             for chunk in vr("zr").stream(vr("raw")):
                                 f.write(chunk)
+                            f.flush()
                             vr("ok", True)
                 else:
                     term.write("Could not write " + vr("dest"))
             if vr("ok"):
+                import os
+
+                os.sync()
                 be.api.setvar("return", "0")
-        except (OSError, ValueError, KeyError) as err:
+        except KeyError as err:
+            term.write("No such entry: " + vr("raw"))
+            err = None
+        except (OSError, ValueError) as err:
             term.write(str(err))
             err = None
 elif vr("arch") is not None:
